@@ -73,3 +73,8 @@ export const microphonePublishOptions: TrackPublishOptions = {
   // for receivers that do not support RED.
   red: false,
 };
+
+/** Calibrate the control to voice-call loudness rather than raw PCM amplitude. */
+export function getMicrophoneGain(level: number): number {
+  return level * 4;
+}

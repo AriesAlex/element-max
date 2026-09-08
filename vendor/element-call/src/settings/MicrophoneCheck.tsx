@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 
 import { MicrophoneProcessor } from "../livekit/MicrophoneProcessor";
 import {
+  getMicrophoneGain,
   getMicrophoneCaptureOptions,
   microphoneConfiguration,
 } from "../state/MicrophoneSettings";
@@ -53,7 +54,7 @@ export const MicrophoneCheck: FC<Props> = ({
     );
 
   useEffect(() => {
-    activeProcessor.current?.setGain(configuration.gain);
+    activeProcessor.current?.setGain(getMicrophoneGain(configuration.gain));
   }, [configuration.gain]);
 
   useEffect(() => {
@@ -125,7 +126,9 @@ export const MicrophoneCheck: FC<Props> = ({
           source.addEventListener("ended", onInputEnded);
           processor = new MicrophoneProcessor(noiseSuppression, fail);
           activeProcessor.current = processor;
-          processor.setGain(microphoneConfiguration.getValue().gain);
+          processor.setGain(
+            getMicrophoneGain(microphoneConfiguration.getValue().gain),
+          );
           await processor.init({ kind: Track.Kind.Audio, track: source });
           if (cancelled) return;
           if (!processor.processedTrack) {

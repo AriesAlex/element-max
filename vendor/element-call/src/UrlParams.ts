@@ -154,6 +154,9 @@ export interface UrlProperties {
    * The visual style of the page background.
    */
   background: BackgroundStyle;
+  /** Audio devices selected by an embedding client's settings page. */
+  audioInput: string | null;
+  audioOutput: string | null;
 }
 
 /**
@@ -247,6 +250,8 @@ export interface UrlConfiguration {
    * Initial noise suppression preference, before call settings are saved.
    */
   noiseSuppression?: boolean;
+  /** Render only the reusable microphone settings panel. */
+  showMicrophoneSettings: boolean;
 
   callIntent?: RTCCallIntent;
 }
@@ -385,6 +390,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     sendNotificationType: "notification",
     autoLeaveWhenOthersLeft: false,
     waitForCallPickup: false,
+    showMicrophoneSettings: false,
   };
   switch (intent) {
     case UserIntent.StartNewCall:
@@ -440,6 +446,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
         sendNotificationType: undefined,
         autoLeaveWhenOthersLeft: false,
         waitForCallPickup: false,
+        showMicrophoneSettings: false,
       };
   }
 
@@ -462,6 +469,8 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     background:
       parser.getEnumParam("background", BackgroundStyle) ??
       BackgroundStyle.Gradient,
+    audioInput: parser.getParam("audioInput"),
+    audioOutput: parser.getParam("audioOutput"),
     viaServers: !isWidget ? parser.getParam("viaServers") : null,
     homeserver: !isWidget ? parser.getParam("homeserver") : null,
     posthogApiHost: parser.getParam("posthogApiHost"),
@@ -496,6 +505,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     autoLeaveWhenOthersLeft: parser.getFlag("autoLeave"),
     noiseSuppression: parser.getFlag("noiseSuppression"),
     echoCancellation: parser.getFlag("echoCancellation"),
+    showMicrophoneSettings: parser.getFlag("showMicrophoneSettings"),
   };
 
   // Log the final configuration for debugging purposes.

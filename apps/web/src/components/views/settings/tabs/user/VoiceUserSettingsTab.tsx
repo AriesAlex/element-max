@@ -13,7 +13,7 @@ import { FALLBACK_ICE_SERVER } from "matrix-js-sdk/src/webrtc/call";
 import { type EmptyObject } from "matrix-js-sdk/src/matrix";
 import { Alert, Form, SettingsToggleInput } from "@vector-im/compound-web";
 
-import { _t } from "../../../../../languageHandler";
+import { _t, getCurrentLanguage } from "../../../../../languageHandler";
 import MediaDeviceHandler, { type IMediaDevices, MediaDeviceKindEnum } from "../../../../../MediaDeviceHandler";
 import Field from "../../../elements/Field";
 import AccessibleButton from "../../../elements/AccessibleButton";
@@ -26,6 +26,8 @@ import { SettingsSection } from "../../shared/SettingsSection";
 import { SettingsSubsection } from "../../shared/SettingsSubsection";
 import MatrixClientContext from "../../../../../contexts/MatrixClientContext";
 import SdkConfig from "../../../../../SdkConfig";
+import ThemeWatcher from "../../../../../settings/watchers/ThemeWatcher";
+import { FontWatcher } from "../../../../../settings/watchers/FontWatcher";
 
 interface IState {
     mediaDevices: IMediaDevices | null;
@@ -180,6 +182,23 @@ export default class VoiceUserSettingsTab extends React.Component<EmptyObject, I
         });
     };
 
+    private getElementCallMicrophoneSettingsUrl(): string {
+        const url = new URL("./widgets/element-call/index.html#", window.location.href);
+        const params = new URLSearchParams({
+            showMicrophoneSettings: "true",
+            background: "solid",
+            lang: getCurrentLanguage().replace("_", "-"),
+            theme: new ThemeWatcher().getEffectiveTheme(),
+            fontScale: (FontWatcher.getRootFontSize() / FontWatcher.getBrowserDefaultFontSize()).toString(),
+        });
+        const audioInput = this.state[MediaDeviceKindEnum.AudioInput];
+        const audioOutput = this.state[MediaDeviceKindEnum.AudioOutput];
+        if (audioInput) params.set("audioInput", audioInput);
+        if (audioOutput) params.set("audioOutput", audioOutput);
+        url.hash = `#?${params}`;
+        return url.toString();
+    }
+
     public render(): JSX.Element {
         let requestButton: ReactNode | undefined;
         let speakerDropdown: ReactNode | undefined;
@@ -275,7 +294,14 @@ export default class VoiceUserSettingsTab extends React.Component<EmptyObject, I
                     )}
                     {elementCallEnabled && (
                         <SettingsSection heading={_t("settings|voip|voice_processing")}>
-                            {_t("settings|voip|element_call_audio_settings")}
+                            {/* Same-origin Element Call needs shared settings and runs trusted bundled code. */}
+                            {/* oxlint-disable-next-line react/iframe-missing-sandbox */}
+                            <iframe
+                                className="mx_VoiceUserSettingsTab_microphoneSettings"
+                                title={_t("settings|voip|voice_processing")}
+                                src={this.getElementCallMicrophoneSettingsUrl()}
+                                allow="microphone"
+                            />
                         </SettingsSection>
                     )}
                     {allowLegacyCalls && (!elementCallEnabled || showLegacySettings) && (

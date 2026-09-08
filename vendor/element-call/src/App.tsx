@@ -32,6 +32,7 @@ import { type AppViewModel } from "./state/AppViewModel";
 import { MediaDevicesContext } from "./MediaDevicesContext";
 import { getUrlParams, HeaderStyle, useUrlParams } from "./UrlParams";
 import { AppBar } from "./AppBar";
+import { MicrophoneSettingsPage } from "./settings/MicrophoneSettingsPage";
 
 const SentryRoute = Sentry.withSentryReactRouterV7Routing(Route);
 
@@ -74,9 +75,15 @@ export const App: FC<Props> = ({ vm }) => {
   });
 
   // Since we are outside the router component, we cannot use useUrlParams here
-  const { header } = useMemo(getUrlParams, []);
+  const { header, showMicrophoneSettings } = useMemo(getUrlParams, []);
 
-  const content = loaded ? (
+  const content = !loaded ? (
+    <LoadingPage />
+  ) : showMicrophoneSettings ? (
+    <MediaDevicesContext value={vm.mediaDevices}>
+      <MicrophoneSettingsPage />
+    </MediaDevicesContext>
+  ) : (
     <ClientProvider>
       <MediaDevicesContext value={vm.mediaDevices}>
         <ProcessorProvider>
@@ -93,8 +100,6 @@ export const App: FC<Props> = ({ vm }) => {
         </ProcessorProvider>
       </MediaDevicesContext>
     </ClientProvider>
-  ) : (
-    <LoadingPage />
   );
 
   return (

@@ -1,0 +1,15 @@
+/*
+Copyright 2026 Element Max contributors.
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cpd-space-6x);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--cpd-space-1x) 0;
+}

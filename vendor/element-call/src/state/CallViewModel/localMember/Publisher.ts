@@ -39,6 +39,7 @@ import { type Connection } from "../remoteMembers/Connection.ts";
 import { ObservableScope } from "../../ObservableScope.ts";
 import {
   getMicrophoneCaptureOptions,
+  getMicrophoneGain,
   microphoneConfiguration,
   microphonePublishOptions,
   type MicrophoneConfiguration,
@@ -356,7 +357,8 @@ export class Publisher {
     const mode = configuration.noiseSuppression;
     const needsProcessor =
       !(processor instanceof MicrophoneProcessor) || processor.mode !== mode;
-    if (!needsProcessor) processor.setGain(configuration.gain);
+    if (!needsProcessor)
+      processor.setGain(getMicrophoneGain(configuration.gain));
     if (needsRestart || needsProcessor) {
       this.microphoneState.next({ applying: true, error: null });
       await this.changeMicrophoneTrack(track, async () => {
@@ -386,7 +388,7 @@ export class Publisher {
             },
             this.lifetime.signal,
           );
-          nextProcessor.setGain(configuration.gain);
+          nextProcessor.setGain(getMicrophoneGain(configuration.gain));
           await track.setProcessor(nextProcessor);
         }
       });
