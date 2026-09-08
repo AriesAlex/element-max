@@ -136,10 +136,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-body[data-background="transparent"] {
-  background-color: transparent;
-}
-
 @media (min-height: 330px) {
   body[data-background="gradient"]::before {
     content: "";

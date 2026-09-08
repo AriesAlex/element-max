@@ -48,7 +48,6 @@ export enum HeaderStyle {
 export enum BackgroundStyle {
   Solid = "solid",
   Gradient = "gradient",
-  Transparent = "transparent",
 }
 
 /**
@@ -151,6 +150,8 @@ export interface UrlProperties {
    * can be "light", "dark", "light-high-contrast" or "dark-high-contrast".
    */
   theme: string | null;
+  /** The embedding page's resolved canvas color. */
+  hostBackgroundColor: string | null;
   /**
    * The visual style of the page background.
    */
@@ -467,6 +468,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     fonts: parser.getAllParams("font"),
     fontScale: Number.isNaN(fontScale) ? null : fontScale,
     theme: parser.getParam("theme"),
+    hostBackgroundColor: parser.getParam("hostBackgroundColor"),
     background:
       parser.getEnumParam("background", BackgroundStyle) ??
       BackgroundStyle.Gradient,

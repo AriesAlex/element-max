@@ -42,13 +42,12 @@ interface SimpleProviderProps {
 
 const BackgroundProvider: FC<SimpleProviderProps> = ({ children }) => {
   const { pathname } = useLocation();
-  const { background } = useUrlParams();
+  const { background, hostBackgroundColor } = useUrlParams();
 
   useEffect(() => {
-    document
-      .getElementsByTagName("body")[0]
-      .setAttribute("data-background", background);
-  }, [pathname, background]);
+    document.body.setAttribute("data-background", background);
+    document.body.style.backgroundColor = hostBackgroundColor ?? "";
+  }, [pathname, background, hostBackgroundColor]);
 
   return children;
 };
