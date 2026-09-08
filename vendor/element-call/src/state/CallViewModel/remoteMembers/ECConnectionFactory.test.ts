@@ -51,57 +51,10 @@ beforeEach(() => {
   };
 });
 
-describe("ECConnectionFactory - Audio inputs options", () => {
-  test.each([
-    { echo: true, noise: true },
-    { echo: true, noise: false },
-    { echo: false, noise: true },
-    { echo: false, noise: false },
-  ])(
-    "it sets echoCancellation=$echo and noiseSuppression=$noise based on constructor parameters",
-    ({ echo, noise }) => {
-      // test("it sets echoCancellation and noiseSuppression based on constructor parameters", () => {
-      const RoomConstructor = vi.mocked(LivekitRoom);
-
-      const ecConnectionFactory = new ECConnectionFactory(
-        mockClient,
-        "!roomid:example.org",
-        mockMediaDevices({}),
-        new BehaviorSubject<ProcessorState>({
-          supported: true,
-          processor: undefined,
-        }),
-        undefined,
-        false,
-        undefined,
-        echo,
-        noise,
-      );
-      ecConnectionFactory.createConnection(
-        testScope,
-        exampleTransport,
-        ownMemberMock,
-        logger,
-      );
-
-      // Check if Room was constructed with expected options
-      expect(RoomConstructor).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audioCaptureDefaults: expect.objectContaining({
-            echoCancellation: echo,
-            noiseSuppression: noise,
-          }),
-        }),
-      );
-    },
-  );
-});
-
 describe("ECConnectionFactory - ControlledAudioDevice", () => {
   test.each([{ controlled: true }, { controlled: false }])(
     "it sets controlledAudioDevice=$controlled then uses deviceId accordingly",
     ({ controlled }) => {
-      // test("it sets echoCancellation and noiseSuppression based on constructor parameters", () => {
       const RoomConstructor = vi.mocked(LivekitRoom);
 
       const ecConnectionFactory = new ECConnectionFactory(
@@ -120,9 +73,6 @@ describe("ECConnectionFactory - ControlledAudioDevice", () => {
         }),
         undefined,
         controlled,
-        undefined,
-        false,
-        false,
       );
       ecConnectionFactory.createConnection(
         testScope,

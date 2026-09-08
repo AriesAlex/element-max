@@ -240,13 +240,11 @@ export interface UrlConfiguration {
   waitForCallPickup: boolean;
 
   /**
-   * Whether to enable echo cancellation for audio capture.
-   * Defaults to true.
+   * Initial echo cancellation preference, before call settings are saved.
    */
   echoCancellation?: boolean;
   /**
-   * Whether to enable noise suppression for audio capture.
-   * Defaults to true.
+   * Initial noise suppression preference, before call settings are saved.
    */
   noiseSuppression?: boolean;
 
@@ -496,8 +494,8 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     ]),
     waitForCallPickup: parser.getFlag("waitForCallPickup"),
     autoLeaveWhenOthersLeft: parser.getFlag("autoLeave"),
-    noiseSuppression: parser.getFlagParam("noiseSuppression", true),
-    echoCancellation: parser.getFlagParam("echoCancellation", true),
+    noiseSuppression: parser.getFlag("noiseSuppression"),
+    echoCancellation: parser.getFlag("echoCancellation"),
   };
 
   // Log the final configuration for debugging purposes.

@@ -28,6 +28,7 @@ import type { MediaDevices } from "../../MediaDevices.ts";
 import type { Behavior } from "../../Behavior.ts";
 import type { ProcessorState } from "../../../livekit/TrackProcessorContext.tsx";
 import { defaultLiveKitOptions } from "../../../livekit/options.ts";
+import { getMicrophoneCaptureOptions } from "../../MicrophoneSettings.ts";
 
 // TODO evaluate if this should be done like the Publisher Factory
 export interface ConnectionFactory {
@@ -53,8 +54,6 @@ export class ECConnectionFactory implements ConnectionFactory {
    * @param livekitKeyProvider - Optional key provider for end-to-end encryption.
    * @param controlledAudioDevices - Option to indicate whether audio output device is controlled externally (native mobile app).
    * @param livekitRoomFactory - Optional factory function (for testing) to create LivekitRoom instances. If not provided, a default factory is used.
-   * @param echoCancellation - Whether to enable echo cancellation for audio capture.
-   * @param noiseSuppression - Whether to enable noise suppression for audio capture.
    */
   public constructor(
     private client: OpenIDClientParts,
@@ -64,8 +63,6 @@ export class ECConnectionFactory implements ConnectionFactory {
     livekitKeyProvider: BaseKeyProvider | undefined,
     private controlledAudioDevices: boolean,
     livekitRoomFactory?: () => LivekitRoom,
-    echoCancellation: boolean = true,
-    noiseSuppression: boolean = true,
   ) {
     const defaultFactory = (): LivekitRoom =>
       new LivekitRoom(
@@ -79,8 +76,6 @@ export class ECConnectionFactory implements ConnectionFactory {
             worker: new E2EEWorker(),
           },
           controlledAudioDevices: this.controlledAudioDevices,
-          echoCancellation,
-          noiseSuppression,
         }),
       );
     this.livekitRoomFactory = livekitRoomFactory ?? defaultFactory;
@@ -125,8 +120,6 @@ function generateRoomOption({
   processorState,
   e2eeLivekitOptions,
   controlledAudioDevices,
-  echoCancellation,
-  noiseSuppression,
 }: {
   devices: MediaDevices;
   processorState: ProcessorState;
@@ -135,9 +128,8 @@ function generateRoomOption({
     | { e2eeManager: BaseE2EEManager }
     | undefined;
   controlledAudioDevices: boolean;
-  echoCancellation: boolean;
-  noiseSuppression: boolean;
 }): RoomOptions {
+  const audioInput = devices.audioInput.selected$.value;
   return {
     ...defaultLiveKitOptions,
     videoCaptureDefaults: {
@@ -146,10 +138,9 @@ function generateRoomOption({
       processor: processorState.processor,
     },
     audioCaptureDefaults: {
-      ...defaultLiveKitOptions.audioCaptureDefaults,
-      deviceId: devices.audioInput.selected$.value?.id,
-      echoCancellation,
-      noiseSuppression,
+      ...getMicrophoneCaptureOptions(),
+      // A selected microphone must not lose to another device's ideal constraints.
+      deviceId: audioInput ? { exact: audioInput.id } : undefined,
     },
     audioOutput: {
       // When using controlled audio devices, we don't want to set the
@@ -160,7 +151,5 @@ function generateRoomOption({
         : devices.audioOutput.selected$.value?.id,
     },
     e2ee: e2eeLivekitOptions,
-    // TODO test and consider this:
-    // webAudioMix: true,
   };
 }

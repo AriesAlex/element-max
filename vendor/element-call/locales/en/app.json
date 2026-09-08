@@ -227,6 +227,22 @@
   },
   "screenshare_button_label": "Share screen",
   "settings": {
+    "microphone": {
+      "noise_suppression": "Noise suppression",
+      "applying": "Applying microphone settings…",
+      "failed": "Microphone setup failed. Adjust processing, then turn the microphone on again.",
+      "check_start": "Check microphone",
+      "check_stop": "Stop checking",
+      "check_preparing": "Starting microphone…",
+      "check_muted": "Your microphone is muted. Unmute it to hear the test.",
+      "check_error": "Could not start microphone monitoring. Check microphone access and the selected output, then try again.",
+      "off": "Off",
+      "recommended": "Recommended",
+      "dpdfnet_description": "Maximum speech cleanup. Suppresses background noise and other sounds.",
+      "rnnoise_description": "Gentle noise suppression. Preserves more of the sounds around you.",
+      "off_description": "No neural processing.",
+      "volume": "Microphone volume"
+    },
     "audio_tab": {
       "effect_volume_description": "Adjust the volume at which reactions and hand raised effects play.",
       "effect_volume_label": "Sound effect volume"

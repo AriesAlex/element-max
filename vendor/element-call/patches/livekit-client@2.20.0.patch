@@ -1,0 +1,123 @@
+diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
+index 2b2551c19515f2d865a27327b19291bd8bc76ef3..b4800cc9d043af3c6dcb3b297313e5f29b4519ca 100644
+--- a/dist/livekit-client.esm.mjs
++++ b/dist/livekit-client.esm.mjs
+@@ -26455,10 +26455,15 @@ class RpcServerManager extends eventsExports.EventEmitter {
+    * sets the volume for all attached audio elements
+    */
+   setVolume(volume) {
+-    var _a;
+     for (const el of this.attachedElements) {
+       if (this.audioContext) {
+-        (_a = this.gainNode) === null || _a === void 0 ? void 0 : _a.gain.setTargetAtTime(volume, 0, 0.1);
++        if (this.gainNode) {
++          const gain = this.gainNode.gain;
++          const now = this.audioContext.currentTime;
++          gain.cancelScheduledValues(now);
++          gain.setValueAtTime(gain.value, now);
++          gain.linearRampToValueAtTime(volume, now + 0.01);
++        }
+       } else {
+         el.volume = volume;
+       }
+@@ -26473,7 +26478,7 @@ class RpcServerManager extends eventsExports.EventEmitter {
+    * gets the volume of attached audio elements (loudest)
+    */
+   getVolume() {
+-    if (this.elementVolume) {
++    if (this.elementVolume !== undefined) {
+       return this.elementVolume;
+     }
+     if (isReactNative()) {
+@@ -26522,7 +26527,7 @@ class RpcServerManager extends eventsExports.EventEmitter {
+       element.volume = 0;
+       element.muted = true;
+     }
+-    if (this.elementVolume) {
++    if (this.elementVolume !== undefined) {
+       // make sure volume setting is being applied to the newly attached element
+       this.setVolume(this.elementVolume);
+     }
+@@ -26582,8 +26587,8 @@ class RpcServerManager extends eventsExports.EventEmitter {
+     this.gainNode = context.createGain();
+     lastNode.connect(this.gainNode);
+     this.gainNode.connect(context.destination);
+-    if (this.elementVolume) {
+-      this.gainNode.gain.setTargetAtTime(this.elementVolume, 0, 0.1);
++    if (this.elementVolume !== undefined) {
++      this.gainNode.gain.value = this.elementVolume;
+     }
+     // try to resume the context if it isn't running already
+     if (context.state !== 'running') {
+@@ -31457,6 +31462,9 @@ class Room extends eventsExports.EventEmitter {
+         this.audioContext = (_a = getNewAudioContext()) !== null && _a !== void 0 ? _a : undefined;
+       }
+       if (this.options.webAudioMix) {
++        if (this.audioContext && this.options.audioOutput && this.options.audioOutput.deviceId) {
++          yield this.switchActiveDevice('audiooutput', this.options.audioOutput.deviceId);
++        }
+         this.remoteParticipants.forEach(participant => participant.setAudioContext(this.audioContext));
+       }
+       this.localParticipant.setAudioContext(this.audioContext);
+diff --git a/src/room/Room.ts b/src/room/Room.ts
+index 169fb1b237d5e37743914eebea51db13cb448c18..507cfb6828f64efd51c03297d7b89c85a2620b7f 100644
+--- a/src/room/Room.ts
++++ b/src/room/Room.ts
+@@ -2297,6 +2297,9 @@ class Room extends (EventEmitter as new () => TypedEmitter<RoomEventCallbacks>)
+     }
+ 
+     if (this.options.webAudioMix) {
++      if (this.audioContext && this.options.audioOutput?.deviceId) {
++        await this.switchActiveDevice('audiooutput', this.options.audioOutput.deviceId);
++      }
+       this.remoteParticipants.forEach((participant) =>
+         participant.setAudioContext(this.audioContext),
+       );
+diff --git a/src/room/track/RemoteAudioTrack.ts b/src/room/track/RemoteAudioTrack.ts
+index 7d48caa7a24cfa69aeace9f2655df4809686b61a..5dcbd90faf368384be7a6ef3f1564f246667f3e5 100644
+--- a/src/room/track/RemoteAudioTrack.ts
++++ b/src/room/track/RemoteAudioTrack.ts
+@@ -44,7 +44,13 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
+   setVolume(volume: number) {
+     for (const el of this.attachedElements) {
+       if (this.audioContext) {
+-        this.gainNode?.gain.setTargetAtTime(volume, 0, 0.1);
++        if (this.gainNode) {
++          const gain = this.gainNode.gain;
++          const now = this.audioContext.currentTime;
++          gain.cancelScheduledValues(now);
++          gain.setValueAtTime(gain.value, now);
++          gain.linearRampToValueAtTime(volume, now + 0.01);
++        }
+       } else {
+         el.volume = volume;
+       }
+@@ -60,7 +66,7 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
+    * gets the volume of attached audio elements (loudest)
+    */
+   getVolume(): number {
+-    if (this.elementVolume) {
++    if (this.elementVolume !== undefined) {
+       return this.elementVolume;
+     }
+     if (isReactNative()) {
+@@ -115,7 +121,7 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
+       element.muted = true;
+     }
+ 
+-    if (this.elementVolume) {
++    if (this.elementVolume !== undefined) {
+       // make sure volume setting is being applied to the newly attached element
+       this.setVolume(this.elementVolume);
+     }
+@@ -191,8 +197,8 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
+     lastNode.connect(this.gainNode);
+     this.gainNode.connect(context.destination);
+ 
+-    if (this.elementVolume) {
+-      this.gainNode.gain.setTargetAtTime(this.elementVolume, 0, 0.1);
++    if (this.elementVolume !== undefined) {
++      this.gainNode.gain.value = this.elementVolume;
+     }
+ 
+     // try to resume the context if it isn't running already

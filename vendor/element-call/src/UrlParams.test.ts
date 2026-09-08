@@ -357,10 +357,6 @@ describe("UrlParams", () => {
   });
 
   describe("noiseSuppression", () => {
-    it("defaults to true", () => {
-      expect(computeUrlParams().noiseSuppression).toBe(true);
-    });
-
     it("is parsed", () => {
       expect(
         computeUrlParams("?intent=start_call&noiseSuppression=true")
@@ -377,10 +373,6 @@ describe("UrlParams", () => {
   });
 
   describe("echoCancellation", () => {
-    it("defaults to true", () => {
-      expect(computeUrlParams().echoCancellation).toBe(true);
-    });
-
     it("is parsed", () => {
       expect(computeUrlParams("?echoCancellation=true").echoCancellation).toBe(
         true,

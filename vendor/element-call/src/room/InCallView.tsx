@@ -256,6 +256,8 @@ export const InCallView: FC<InCallViewProps> = ({
   const audioParticipants = useBehavior(vm.livekitRoomItems$);
   const participantCount = useBehavior(vm.participantCount$);
   const reconnecting = useBehavior(vm.reconnecting$);
+  const microphoneState = useBehavior(vm.microphoneState$);
+  const localParticipant = useBehavior(vm.localParticipant$);
   const layout = useBehavior(vm.layout$);
   const edgeToEdge = useBehavior(vm.edgeToEdge$);
   const overflowing = useBehavior(vm.overflowing$);
@@ -297,6 +299,13 @@ export const InCallView: FC<InCallViewProps> = ({
   const onPointerOut = useCallback(() => vm.unhoverScreen(), [vm]);
 
   const [settingsTab, setSettingsTab] = useState(defaultSettingsTab);
+
+  useEffect(() => {
+    if (microphoneState.error) {
+      setSettingsTab("audio");
+      setSettingsOpen(true);
+    }
+  }, [microphoneState.error, setSettingsOpen]);
 
   const openProfile = useMemo(
     () =>
@@ -632,6 +641,8 @@ export const InCallView: FC<InCallViewProps> = ({
             onDismiss={(): void => setSettingsOpen(false)}
             tab={settingsTab}
             onTabChange={setSettingsTab}
+            localParticipant={localParticipant}
+            microphoneState={microphoneState}
             livekitRooms={allConnections
               .getConnections()
               .map((connectionItem) => ({

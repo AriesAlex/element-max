@@ -15,6 +15,8 @@ import {
   VideoPresets,
 } from "livekit-client";
 
+import { platform } from "../Platform";
+
 const defaultLiveKitPublishOptions: TrackPublishDefaults = {
   audioPreset: AudioPresets.music,
   dtx: true,
@@ -50,5 +52,7 @@ export const defaultLiveKitOptions: RoomOptions = {
   stopLocalTrackOnUnpublish: true,
   reconnectPolicy: new DefaultReconnectPolicy(),
   disconnectOnPageLeave: true,
-  webAudioMix: false,
+  // LiveKit owns per-track gain and output routing. Web Audio permits volume
+  // above 100%; mobile keeps its native/earpiece playback lifecycle.
+  webAudioMix: platform === "desktop",
 };

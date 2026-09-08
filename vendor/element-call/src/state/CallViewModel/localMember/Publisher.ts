@@ -7,6 +7,8 @@ Please see LICENSE in the repository root for full details.
 */
 import {
   ConnectionState as LivekitConnectionState,
+  LocalAudioTrack,
+  type LocalTrack,
   type LocalTrackPublication,
   LocalVideoTrack,
   ParticipantEvent,
@@ -14,6 +16,8 @@ import {
   Track,
 } from "livekit-client";
 import {
+  BehaviorSubject,
+  combineLatest,
   map,
   NEVER,
   type Observable,
@@ -33,6 +37,14 @@ import { getUrlParams } from "../../../UrlParams.ts";
 import { observeTrackReference$ } from "../../observeTrackReference";
 import { type Connection } from "../remoteMembers/Connection.ts";
 import { ObservableScope } from "../../ObservableScope.ts";
+import {
+  getMicrophoneCaptureOptions,
+  microphoneConfiguration,
+  microphonePublishOptions,
+  type MicrophoneConfiguration,
+  type MicrophoneState,
+} from "../../MicrophoneSettings.ts";
+import { MicrophoneProcessor } from "../../../livekit/MicrophoneProcessor.ts";
 
 /**
  * A wrapper for a Connection object.
@@ -48,6 +60,18 @@ export class Publisher {
   public shouldPublish = false;
 
   private readonly scope = new ObservableScope();
+  private readonly microphoneState = new BehaviorSubject<MicrophoneState>({
+    applying: false,
+    error: null,
+  });
+  public readonly microphoneState$: Behavior<MicrophoneState> =
+    this.microphoneState;
+
+  private readonly mediaOperations = {
+    microphone: Promise.resolve(),
+    camera: Promise.resolve(),
+  };
+  private readonly lifetime = new AbortController();
 
   /**
    * Creates a new Publisher.
@@ -73,18 +97,27 @@ export class Publisher {
 
     // Setup track processor syncing (blur)
     this.observeTrackProcessors(this.scope, room, trackerProcessorState$);
+    this.observeMicrophoneConfiguration(this.scope, room);
     // Observe media device changes and update LiveKit active devices accordingly
     this.observeMediaDevices(this.scope, devices, controlledAudioDevices);
 
     this.workaroundRestartAudioInputTrackChrome(devices, this.scope);
 
-    this.connection.livekitRoom.localParticipant.on(
+    const onLocalTrackPublished = this.onLocalTrackPublished.bind(this);
+    room.localParticipant.on(
       ParticipantEvent.LocalTrackPublished,
-      this.onLocalTrackPublished.bind(this),
+      onLocalTrackPublished,
     );
+    this.scope.onEnd(() => {
+      room.localParticipant.off(
+        ParticipantEvent.LocalTrackPublished,
+        onLocalTrackPublished,
+      );
+    });
   }
 
   public async destroy(): Promise<void> {
+    this.lifetime.abort();
     this.scope.end();
     this.logger.info("Scope ended -> unset handler");
     this.muteStates.audio.unsetHandler();
@@ -165,13 +198,10 @@ export class Publisher {
    * It also observes mute state changes to update LiveKit microphone/camera states accordingly.
    * If a track is not created initially because disabled, it will be created when unmuting.
    *
-   * This call is not blocking anymore, instead callers can listen to the
-   * `RoomEvent.MediaDevicesError` event in the LiveKit room to be notified of any errors.
-   *
+   * Setup failures are exposed through microphoneState$ and the room's media errors.
    */
   public async createAndSetupTracks(): Promise<void> {
     this.logger.debug("createAndSetupTracks called");
-    const lkRoom = this.connection.livekitRoom;
     // Observe mute state changes and update LiveKit microphone/camera states accordingly
     this.observeMuteStates();
 
@@ -180,23 +210,240 @@ export class Publisher {
     const audio = this.muteStates.audio.enabled$.value;
     const video = this.muteStates.video.enabled$.value;
 
-    // We don't await the creation, because livekit could block until the tracks
-    // are fully published, and not only that they are created.
-    // We don't have control on that, localParticipant creates and publishes the tracks
-    // asap.
-    // We are using the `ParticipantEvent.LocalTrackPublished` to be notified
-    // when tracks are actually published, and at that point
-    // we can pause upstream if needed (depending on if startPublishing has been called).
-    if (audio && video) {
-      // Enable both at once in order to have a single permission prompt!
-      void lkRoom.localParticipant.enableCameraAndMicrophone();
-    } else if (audio) {
-      void lkRoom.localParticipant.setMicrophoneEnabled(true);
-    } else if (video) {
-      void lkRoom.localParticipant.setCameraEnabled(true);
-    }
+    await Promise.all(
+      [
+        ...(audio ? [Track.Source.Microphone as const] : []),
+        ...(video ? [Track.Source.Camera as const] : []),
+      ].map(async (source) =>
+        this.runMediaOperation(
+          async () => this.createAndPublishTrack(source),
+          source,
+        ).catch((error) => {
+          this.logger.error(`Failed to create ${source} track`, error);
+        }),
+      ),
+    );
+  }
 
-    return Promise.resolve();
+  /** Camera permission requests must never hold up microphone mute or settings. */
+  private async runMediaOperation(
+    operation: () => Promise<void>,
+    source: Track.Source.Microphone | Track.Source.Camera = Track.Source
+      .Microphone,
+  ): Promise<void> {
+    const next = this.mediaOperations[source].then(async () => {
+      if (this.lifetime.signal.aborted) return;
+      const track =
+        this.connection.livekitRoom.localParticipant.getTrackPublication(
+          source,
+        )?.track;
+      try {
+        await operation();
+      } finally {
+        // getUserMedia cannot be cancelled. Release a late replacement capture
+        // even when teardown has already removed its publication.
+        if (this.lifetime.signal.aborted && track) this.stopLocalTrack(track);
+      }
+    });
+    // The requesting operation handles its error. Keep later updates runnable.
+    this.mediaOperations[source] = next.catch(() => {});
+    return next;
+  }
+
+  private async createAndPublishTrack(
+    source: Track.Source.Microphone | Track.Source.Camera,
+  ): Promise<void> {
+    const audio = source === Track.Source.Microphone;
+    const participant = this.connection.livekitRoom.localParticipant;
+    if (audio) this.microphoneState.next({ applying: true, error: null });
+    let tracks;
+    try {
+      tracks = await participant.createTracks({ audio, video: !audio });
+    } catch (error) {
+      if (audio) await this.failMicrophone(error);
+      else if (!this.lifetime.signal.aborted && error instanceof Error)
+        participant.emit(
+          ParticipantEvent.MediaDevicesError,
+          error,
+          "videoinput",
+        );
+      throw error;
+    }
+    for (const track of tracks) {
+      const stopTrack = (): void => this.stopLocalTrack(track);
+      this.lifetime.signal.addEventListener("abort", stopTrack, { once: true });
+      try {
+        if (this.lifetime.signal.aborted) return;
+        if (track instanceof LocalAudioTrack) {
+          await this.applyMicrophoneConfiguration(
+            track,
+            microphoneConfiguration.getValue(),
+          );
+        }
+        if (this.lifetime.signal.aborted) return;
+        await participant.publishTrack(
+          track,
+          track instanceof LocalAudioTrack
+            ? microphonePublishOptions
+            : undefined,
+        );
+      } catch (error) {
+        if (track instanceof LocalAudioTrack)
+          await this.failMicrophone(error, track);
+        else this.stopLocalTrack(track);
+        throw error;
+      } finally {
+        this.lifetime.signal.removeEventListener("abort", stopTrack);
+        if (this.lifetime.signal.aborted) {
+          this.stopLocalTrack(track);
+          if (participant.getTrackPublication(track.source)?.track === track)
+            await participant.unpublishTrack(track, true);
+        }
+      }
+    }
+  }
+
+  private observeMicrophoneConfiguration(
+    scope: ObservableScope,
+    room: LivekitRoom,
+  ): void {
+    const track$ = scope.behavior(
+      observeTrackReference$(
+        room.localParticipant,
+        Track.Source.Microphone,
+      ).pipe(
+        map((reference) => {
+          const track = reference?.publication.track;
+          return track instanceof LocalAudioTrack ? track : null;
+        }),
+      ),
+      null,
+    );
+    scope.reconcile(
+      scope.behavior(combineLatest([microphoneConfiguration.value$, track$])),
+      async ([configuration, track]) => {
+        await this.runMediaOperation(async () => {
+          room.options.audioCaptureDefaults = {
+            ...room.options.audioCaptureDefaults,
+            ...getMicrophoneCaptureOptions(configuration),
+          };
+          if (
+            !track ||
+            room.localParticipant.getTrackPublication(Track.Source.Microphone)
+              ?.track !== track
+          )
+            return;
+          try {
+            await this.applyMicrophoneConfiguration(track, configuration);
+          } catch (error) {
+            await this.failMicrophone(error, track);
+          }
+        });
+      },
+    );
+  }
+
+  private async applyMicrophoneConfiguration(
+    track: LocalAudioTrack,
+    configuration: MicrophoneConfiguration,
+  ): Promise<void> {
+    const capture = getMicrophoneCaptureOptions(configuration);
+    const needsRestart = Object.entries(capture).some(
+      ([key, value]) =>
+        track.constraints[key as keyof MediaTrackConstraints] !== value,
+    );
+    const processor = track.getProcessor();
+    const mode = configuration.noiseSuppression;
+    const needsProcessor =
+      !(processor instanceof MicrophoneProcessor) || processor.mode !== mode;
+    if (!needsProcessor) processor.setGain(configuration.gain);
+    if (needsRestart || needsProcessor) {
+      this.microphoneState.next({ applying: true, error: null });
+      await this.changeMicrophoneTrack(track, async () => {
+        if (needsRestart) {
+          await track.restartTrack({
+            ...capture,
+            deviceId:
+              this.connection.livekitRoom.options.audioCaptureDefaults
+                ?.deviceId,
+          });
+        }
+        if (this.lifetime.signal.aborted) return;
+        if (needsProcessor) {
+          const nextProcessor = new MicrophoneProcessor(
+            mode,
+            (error) => {
+              void this.runMediaOperation(async () => {
+                if (
+                  track.getProcessor() === nextProcessor &&
+                  this.connection.livekitRoom.localParticipant.getTrackPublication(
+                    Track.Source.Microphone,
+                  )?.track === track
+                ) {
+                  await this.failMicrophone(error, track);
+                }
+              });
+            },
+            this.lifetime.signal,
+          );
+          nextProcessor.setGain(configuration.gain);
+          await track.setProcessor(nextProcessor);
+        }
+      });
+    }
+    if (!this.lifetime.signal.aborted)
+      this.microphoneState.next({ applying: false, error: null });
+  }
+
+  /** Keep live track replacement from overriding the user's mute or lobby pause. */
+  private async changeMicrophoneTrack(
+    track: LocalAudioTrack,
+    change: () => Promise<void>,
+  ): Promise<void> {
+    const published = track.sender !== undefined;
+    const wasMuted = track.isMuted;
+    if (published) await track.mute();
+    await change();
+    if (!published || this.lifetime.signal.aborted) return;
+    // setProcessor replaces the sender even when LiveKit's paused flag is set.
+    // Reset that flag while muted before restoring the intended upstream state.
+    await track.resumeUpstream();
+    if (!this.shouldPublish) await track.pauseUpstream();
+    if (!wasMuted) await track.unmute();
+    // Unmuting can itself restart a track after a deferred device change.
+    if (!this.shouldPublish) await track.pauseUpstream();
+  }
+
+  private async failMicrophone(
+    error: unknown,
+    track?: LocalAudioTrack,
+  ): Promise<void> {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    const participant = this.connection.livekitRoom.localParticipant;
+    // Never continue sending an unprocessed microphone after processing fails.
+    if (track) {
+      this.stopLocalTrack(track);
+      await participant.unpublishTrack(track, true).catch((unpublishError) => {
+        this.logger.error(
+          "Failed to unpublish the stopped microphone",
+          unpublishError,
+        );
+      });
+    }
+    if (this.lifetime.signal.aborted) return;
+    this.microphoneState.next({ applying: false, error: failure });
+    this.muteStates.audio.setEnabled$.value?.(false);
+    participant.emit(ParticipantEvent.MediaDevicesError, failure, "audioinput");
+  }
+
+  private stopLocalTrack(track: LocalTrack): void {
+    // A failed SDK restart can leave its new source in mediaStream before
+    // updating the source that stop() releases. The stream may also contain
+    // another camera/microphone, whose lifetime remains independent.
+    for (const source of track.mediaStream?.getTracks() ?? []) {
+      if (source.kind === track.kind) source.stop();
+    }
+    track.stop();
   }
 
   private async pauseUpstreams(
@@ -256,10 +503,12 @@ export class Publisher {
     // but if the track is already enabled but upstream is paused, it won't resume it.
     // TODO what about screen share?
     try {
-      await this.resumeUpstreams(lkRoom, [
-        Track.Source.Microphone,
-        Track.Source.Camera,
-      ]);
+      await this.runMediaOperation(async () =>
+        this.resumeUpstreams(lkRoom, [
+          Track.Source.Microphone,
+          Track.Source.Camera,
+        ]),
+      );
     } catch (e) {
       this.logger.error(`Failed to resume upstreams`, e);
     }
@@ -270,11 +519,13 @@ export class Publisher {
     this.shouldPublish = false;
     // Pause upstream will stop sending media to the server, while keeping
     // the local MediaStreamTrack active, so the user can still see themselves.
-    await this.pauseUpstreams(this.connection.livekitRoom, [
-      Track.Source.Microphone,
-      Track.Source.Camera,
-      Track.Source.ScreenShare,
-    ]);
+    await this.runMediaOperation(async () =>
+      this.pauseUpstreams(this.connection.livekitRoom, [
+        Track.Source.Microphone,
+        Track.Source.Camera,
+        Track.Source.ScreenShare,
+      ]),
+    );
   }
 
   public async stopTracks(): Promise<void> {
@@ -313,33 +564,21 @@ export class Publisher {
         scope.bind(),
       )
       .subscribe(() => {
-        if (lkRoom.state != LivekitConnectionState.Connected) return;
-        const activeMicTrack = Array.from(
-          lkRoom.localParticipant.audioTrackPublications.values(),
-        ).find((d) => d.source === Track.Source.Microphone)?.track;
-
-        if (
-          activeMicTrack &&
-          // only restart if the stream is still running: LiveKit will detect
-          // when a track stops & restart appropriately, so this is not our job.
-          // Plus, we need to avoid restarting again if the track is already in
-          // the process of being restarted.
-          activeMicTrack.mediaStreamTrack.readyState !== "ended"
-        ) {
-          this.logger?.info(
-            "Restarting audio device track due to active media device changed (workaroundRestartAudioInputTrackChrome)",
-          );
-          // Restart the track, which will cause Livekit to do another
-          // getUserMedia() call with deviceId: default to get the *new* default device.
-          // Note that room.switchActiveDevice() won't work: Livekit will ignore it because
-          // the deviceId hasn't changed (was & still is default).
-          lkRoom.localParticipant
-            .getTrackPublication(Track.Source.Microphone)
-            ?.audioTrack?.restartTrack()
-            .catch((e) => {
-              this.logger.error(`Failed to restart audio device track`, e);
-            });
-        }
+        void this.runMediaOperation(async () => {
+          if (lkRoom.state !== LivekitConnectionState.Connected) return;
+          const track = lkRoom.localParticipant.getTrackPublication(
+            Track.Source.Microphone,
+          )?.audioTrack;
+          if (!track || track.mediaStreamTrack.readyState === "ended") return;
+          try {
+            // switchActiveDevice ignores a still-selected "default" device.
+            await this.changeMicrophoneTrack(track, async () =>
+              track.restartTrack(),
+            );
+          } catch (error) {
+            await this.failMicrophone(error, track);
+          }
+        });
       });
   }
 
@@ -355,27 +594,40 @@ export class Publisher {
       selected$: Observable<SelectedDevice | undefined>,
     ): Subscription =>
       selected$.pipe(scope.bind()).subscribe((device) => {
-        if (lkRoom.state != LivekitConnectionState.Connected) return;
-        // if (this.connectionState$.value !== ConnectionState.Connected) return;
-        this.logger.info(
-          "[LivekitRoom] syncDevice room.getActiveDevice(kind) !== d.id :",
-          lkRoom.getActiveDevice(kind),
-          " !== ",
-          device?.id,
-        );
-        if (
-          device !== undefined &&
-          lkRoom.getActiveDevice(kind) !== device.id
-        ) {
-          lkRoom
-            .switchActiveDevice(kind, device.id)
-            .catch((e: Error) =>
+        if (!device) return;
+        void this.runMediaOperation(
+          async () => {
+            if (
+              kind !== "audioinput" &&
+              lkRoom.state !== LivekitConnectionState.Connected
+            )
+              return;
+            if (lkRoom.getActiveDevice(kind) === device.id) return;
+            const microphone =
+              kind === "audioinput"
+                ? lkRoom.localParticipant.getTrackPublication(
+                    Track.Source.Microphone,
+                  )?.audioTrack
+                : undefined;
+            try {
+              if (microphone) {
+                await this.changeMicrophoneTrack(microphone, async () => {
+                  await lkRoom.switchActiveDevice(kind, device.id);
+                });
+              } else {
+                await lkRoom.switchActiveDevice(kind, device.id);
+              }
+            } catch (error) {
               this.logger.error(
                 `Failed to sync ${kind} device with LiveKit`,
-                e,
-              ),
-            );
-        }
+                error,
+              );
+              if (kind === "audioinput")
+                await this.failMicrophone(error, microphone);
+            }
+          },
+          kind === "videoinput" ? Track.Source.Camera : Track.Source.Microphone,
+        );
       });
 
     syncDevice("audioinput", devices.audioInput.selected$);
@@ -395,13 +647,26 @@ export class Publisher {
         this.logger.debug(
           `handler: Setting LiveKit microphone enabled: ${enable}`,
         );
-        await lkRoom.localParticipant.setMicrophoneEnabled(enable);
-        // Unmute will restart the track if it was paused upstream,
-        // but until explicitly requested, we want to keep it paused.
-        if (!this.shouldPublish && enable) {
-          await this.pauseUpstreams(lkRoom, [Track.Source.Microphone]);
-        }
-        return enable;
+        await this.runMediaOperation(async () => {
+          const publication = lkRoom.localParticipant.getTrackPublication(
+            Track.Source.Microphone,
+          );
+          if (enable && !publication) {
+            await this.createAndPublishTrack(Track.Source.Microphone);
+          } else {
+            try {
+              await lkRoom.localParticipant.setMicrophoneEnabled(enable);
+            } catch (error) {
+              await this.failMicrophone(error, publication?.audioTrack);
+              throw error;
+            }
+          }
+          // Unmuting may reacquire capture and resume the SDK sender.
+          if (!this.shouldPublish && enable) {
+            await this.pauseUpstreams(lkRoom, [Track.Source.Microphone]);
+          }
+        });
+        return !this.lifetime.signal.aborted && enable;
       } catch (e) {
         this.logger.error("Failed to update LiveKit audio input mute state", e);
         return lkRoom.localParticipant.isMicrophoneEnabled;
@@ -410,13 +675,20 @@ export class Publisher {
     this.muteStates.video.setHandler(async (enable) => {
       try {
         this.logger.debug(`handler: Setting LiveKit camera enabled: ${enable}`);
-        await lkRoom.localParticipant.setCameraEnabled(enable);
-        // Unmute will restart the track if it was paused upstream,
-        // but until explicitly requested, we want to keep it paused.
-        if (!this.shouldPublish && enable) {
-          await this.pauseUpstreams(lkRoom, [Track.Source.Camera]);
-        }
-        return enable;
+        await this.runMediaOperation(async () => {
+          const publication = lkRoom.localParticipant.getTrackPublication(
+            Track.Source.Camera,
+          );
+          if (enable && !publication)
+            await this.createAndPublishTrack(Track.Source.Camera);
+          else await lkRoom.localParticipant.setCameraEnabled(enable);
+          // Unmute will restart the track if it was paused upstream,
+          // but until explicitly requested, we want to keep it paused.
+          if (!this.shouldPublish && enable) {
+            await this.pauseUpstreams(lkRoom, [Track.Source.Camera]);
+          }
+        }, Track.Source.Camera);
+        return !this.lifetime.signal.aborted && enable;
       } catch (e) {
         this.logger.error("Failed to update LiveKit video input mute state", e);
         return lkRoom.localParticipant.isCameraEnabled;

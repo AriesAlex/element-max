@@ -9,7 +9,10 @@ import { type FC, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type MatrixClient } from "matrix-js-sdk";
 import { Button, Root as Form, Separator } from "@vector-im/compound-web";
-import { type Room as LivekitRoom } from "livekit-client";
+import {
+  type LocalParticipant,
+  type Room as LivekitRoom,
+} from "livekit-client";
 
 import { Modal } from "../Modal";
 import styles from "./SettingsModal.module.css";
@@ -34,6 +37,8 @@ import { FieldRow, InputField } from "../input/Input";
 import { useSubmitRageshake } from "./submit-rageshake";
 import { useUrlParams } from "../UrlParams";
 import { useBehavior } from "../useBehavior";
+import { MicrophoneSettings } from "./MicrophoneSettings";
+import { type MicrophoneState } from "../state/MicrophoneSettings";
 
 type SettingsTab =
   | "audio"
@@ -51,6 +56,8 @@ interface Props {
   onTabChange: (tab: SettingsTab) => void;
   client: MatrixClient;
   roomId?: string;
+  localParticipant?: LocalParticipant | null;
+  microphoneState?: MicrophoneState;
   livekitRooms?: {
     room: LivekitRoom;
     url: string;
@@ -68,6 +75,8 @@ export const SettingsModal: FC<Props> = ({
   client,
   roomId,
   livekitRooms,
+  localParticipant,
+  microphoneState,
 }) => {
   const { t } = useTranslation();
 
@@ -125,13 +134,21 @@ export const SettingsModal: FC<Props> = ({
       <>
         <Form>
           {!controlledAudioDevices && (
-            <DeviceSelection
-              device={devices.audioInput}
-              title={t("settings.devices.microphone")}
-              numberedLabel={(n) =>
-                t("settings.devices.microphone_numbered", { n })
-              }
-            />
+            <>
+              <DeviceSelection
+                device={devices.audioInput}
+                title={t("settings.devices.microphone")}
+                numberedLabel={(n) =>
+                  t("settings.devices.microphone_numbered", { n })
+                }
+              />
+              {open && tab === "audio" && (
+                <MicrophoneSettings
+                  participant={localParticipant}
+                  state={microphoneState}
+                />
+              )}
+            </>
           )}
           {iosDeviceMenu && controlledAudioDevices && (
             <Button

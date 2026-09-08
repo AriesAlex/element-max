@@ -71,8 +71,15 @@ export const Slider: FC<Props> = ({
         <Range className={styles.highlight} />
       </Track>
       {/* Note: This is expected not to be visible on mobile.*/}
-      <Tooltip placement="top" label={Math.round(value * 100).toString() + "%"}>
-        <Thumb className={styles.handle} aria-label={label} />
+      <Tooltip
+        placement="top"
+        description={Math.round(value * 100).toString() + "%"}
+      >
+        <Thumb
+          className={styles.handle}
+          aria-label={label}
+          aria-valuetext={Math.round(value * 100).toString() + "%"}
+        />
       </Tooltip>
     </Root>
   );

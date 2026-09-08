@@ -5,7 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { getTrackReferenceId } from "@livekit/components-core";
+import {
+  getTrackReferenceId,
+  type TrackReference,
+} from "@livekit/components-core";
 import { type Room as LivekitRoom } from "livekit-client";
 import { type RemoteAudioTrack, Track } from "livekit-client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -90,6 +93,36 @@ export function LivekitRoomAudioRenderer({
       return true;
     });
 
+  useEffect(() => {
+    if (tracks.length > 0) controls.setPlaybackStarted();
+  }, [tracks.length]);
+
+  // Desktop playback uses the room's existing audio graph. Replacing its context
+  // here would bypass LiveKit's output-device routing and per-participant gain.
+  if (livekitRoom.options.webAudioMix) {
+    return (
+      <div style={{ display: "none" }}>
+        {tracks.map((trackRef) => (
+          <AudioTrack
+            key={getTrackReferenceId(trackRef)}
+            trackRef={trackRef}
+            muted={muted}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return <EarpieceAudioRenderer tracks={tracks} muted={muted} />;
+}
+
+function EarpieceAudioRenderer({
+  tracks,
+  muted,
+}: {
+  tracks: TrackReference[];
+  muted?: boolean;
+}): ReactNode {
   // This component is also (in addition to the "only play audio for connected members" logic above)
   // responsible for mimicking earpiece audio on iPhones.
   // The Safari audio devices enumeration does not expose an earpiece audio device.
@@ -201,7 +234,6 @@ function AudioTrackWithAudioNodes({
       useContext ? [audioNodes.gain!, audioNodes.pan!] : [],
     );
     setTrackReady(true);
-    controls.setPlaybackStarted();
   }, [audioContext, audioNodes, setTrackReady, trackReady, trackRef]);
 
   return (

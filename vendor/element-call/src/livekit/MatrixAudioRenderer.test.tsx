@@ -94,6 +94,7 @@ function renderTestComponent(
     return p === undefined ? [] : [p];
   });
   const livekitRoom = {
+    options: { webAudioMix: false },
     remoteParticipants: new Map<string, Participant>(
       liveKitParticipants.map((p) => [p.identity, p]),
     ),

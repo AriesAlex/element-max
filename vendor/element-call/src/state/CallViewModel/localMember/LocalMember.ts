@@ -68,6 +68,7 @@ import {
   getScreenShareStatus,
   type ScreenShareStatus,
 } from "../../ScreenShareSettings.ts";
+import { type MicrophoneState } from "../../MicrophoneSettings.ts";
 
 export enum TransportState {
   /** Not even a transport is available to the LocalMembership */
@@ -192,6 +193,8 @@ export const createLocalMembership$ = ({
   sharingScreen$: Behavior<boolean>;
   /** The media settings reported by the active screen capture track. */
   screenShareStatus$: Behavior<ScreenShareStatus | null>;
+  /** The active publisher's microphone setup and processing errors. */
+  microphoneState$: Behavior<MicrophoneState>;
   /**
    * Callback to toggle screen sharing. If null, screen sharing is not possible.
    */
@@ -317,6 +320,14 @@ export const createLocalMembership$ = ({
    * The publisher is stored in here an abstracts creating and publishing tracks.
    */
   const publisher$ = new BehaviorSubject<Publisher | null>(null);
+  const microphoneState$ = scope.behavior(
+    publisher$.pipe(
+      switchMap(
+        (publisher) =>
+          publisher?.microphoneState$ ?? of({ applying: false, error: null }),
+      ),
+    ),
+  );
 
   const startTracks = (): void => {
     trackStartRequested.resolve();
@@ -763,6 +774,7 @@ export const createLocalMembership$ = ({
     ),
     sharingScreen$,
     screenShareStatus$,
+    microphoneState$,
     toggleScreenSharing,
     connection$: localConnection$,
     internalLoggerRef: logger,

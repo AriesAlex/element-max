@@ -10,6 +10,7 @@ import {
   type BaseKeyProvider,
   type ConnectionState,
   ExternalE2EEKeyProvider,
+  type LocalParticipant,
   type Room as LivekitRoom,
   type RoomOptions,
 } from "livekit-client";
@@ -148,6 +149,7 @@ import {
 } from "../media/WrappedUserMediaViewModel.ts";
 import { type ScreenShareViewModel } from "../media/ScreenShareViewModel.ts";
 import { type ScreenShareStatus } from "../ScreenShareSettings.ts";
+import { type MicrophoneState } from "../MicrophoneSettings.ts";
 import { type UserMediaViewModel } from "../media/UserMediaViewModel.ts";
 import { type MediaViewModel } from "../media/MediaViewModel.ts";
 import { type LocalUserMediaViewModel } from "../media/LocalUserMediaViewModel.ts";
@@ -267,6 +269,8 @@ export interface CallViewModel {
   sharingScreen$: Behavior<boolean>;
   /** The media settings reported by the active local screen capture track. */
   screenShareStatus$: Behavior<ScreenShareStatus | null>;
+  microphoneState$: Behavior<MicrophoneState>;
+  localParticipant$: Behavior<LocalParticipant | null>;
 
   // UI interactions
   /**
@@ -516,8 +520,6 @@ export function createCallViewModel$(
       livekitKeyProvider,
       getUrlParams().controlledAudioDevices,
       options.livekitRoomFactory,
-      getUrlParams().echoCancellation,
-      getUrlParams().noiseSuppression,
     );
 
   const connectionManager = createConnectionManager$({
@@ -1739,6 +1741,8 @@ export function createCallViewModel$(
     toggleScreenSharing: toggleScreenSharing,
     sharingScreen$: sharingScreen$,
     screenShareStatus$: localMembership.screenShareStatus$,
+    microphoneState$: localMembership.microphoneState$,
+    localParticipant$: localMembership.participant$,
 
     tapScreen: (): void => screenTap$.next(),
     tapControls: (): void => controlsTap$.next(),

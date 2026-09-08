@@ -7,9 +7,9 @@ Please see LICENSE in the repository root for full details.
 
 import {
   loadEnv,
-  PluginOption,
   searchForWorkspaceRoot,
   type ConfigEnv,
+  type PluginOption,
   type UserConfig,
 } from "vite";
 import svgrPlugin from "vite-plugin-svgr";
@@ -26,6 +26,11 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  prepareAudioModels,
+  readAudioProcessingLicenses,
+} from "./scripts/prepare-audio-models";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const linkedDependencyAliases = {
   // Linked Matrix JS SDK sources live outside this package's node_modules,
@@ -41,6 +46,19 @@ export const vitePluginsConfig = ({
 }: Pick<ConfigEnv, "mode">): UserConfig => {
   const env = loadEnv(mode, process.cwd());
   const plugins: PluginOption[] = [
+    {
+      name: "element-max-audio-assets",
+      async buildStart() {
+        await prepareAudioModels(__dirname);
+      },
+      async generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "audio-processing-licenses.txt",
+          source: await readAudioProcessingLicenses(__dirname),
+        });
+      },
+    },
     react(),
     wasm(),
     nodePolyfills({

@@ -273,7 +273,12 @@ export default class VoiceUserSettingsTab extends React.Component<EmptyObject, I
                             {(!elementCallEnabled || showLegacySettings) && legacySettingsComponent}
                         </SettingsSection>
                     )}
-                    {(allowLegacyCalls || elementCallEnabled) && (
+                    {elementCallEnabled && (
+                        <SettingsSection heading={_t("settings|voip|voice_processing")}>
+                            {_t("settings|voip|element_call_audio_settings")}
+                        </SettingsSection>
+                    )}
+                    {allowLegacyCalls && (!elementCallEnabled || showLegacySettings) && (
                         <SettingsSection heading={_t("settings|voip|voice_processing")}>
                             <SettingsToggleInput
                                 name="voice-noise-suppression"

@@ -41,6 +41,7 @@ import { useObservableEagerState } from "observable-hooks";
 
 import styles from "./GridTile.module.css";
 import { Slider } from "../Slider";
+import { platform } from "../Platform";
 import { MediaView } from "./MediaView";
 import { useLatest } from "../useLatest";
 import { type GridTileViewModel } from "../state/TileViewModel";
@@ -373,8 +374,8 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
               onValueChange={vm.adjustPlaybackVolume}
               onValueCommit={vm.commitPlaybackVolume}
               min={0}
-              max={1}
-              step={0.01}
+              max={platform === "desktop" ? 4 : 1}
+              step={0.05}
             />
           </MenuItem>
         </>
