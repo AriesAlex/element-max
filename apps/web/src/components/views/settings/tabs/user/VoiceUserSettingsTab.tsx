@@ -186,7 +186,7 @@ export default class VoiceUserSettingsTab extends React.Component<EmptyObject, I
         const url = new URL("./widgets/element-call/index.html#", window.location.href);
         const params = new URLSearchParams({
             showMicrophoneSettings: "true",
-            background: "solid",
+            background: "transparent",
             lang: getCurrentLanguage().replace("_", "-"),
             theme: new ThemeWatcher().getEffectiveTheme(),
             fontScale: (FontWatcher.getRootFontSize() / FontWatcher.getBrowserDefaultFontSize()).toString(),

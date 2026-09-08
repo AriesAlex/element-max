@@ -48,6 +48,7 @@ export enum HeaderStyle {
 export enum BackgroundStyle {
   Solid = "solid",
   Gradient = "gradient",
+  Transparent = "transparent",
 }
 
 /**
