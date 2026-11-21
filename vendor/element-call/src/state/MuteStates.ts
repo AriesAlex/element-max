@@ -17,6 +17,7 @@ import {
   fromEvent,
   map,
   merge,
+  mergeMap,
   Observable,
   of,
   Subject,
@@ -275,30 +276,33 @@ export class MuteStates {
         lazyActions,
         ElementWidgetActions.ToggleMicrophone,
       )
-        .pipe(this.scope.bind())
-        .subscribe(async ({ detail }) => {
-          const toggle = this.audio.toggle$.value;
-          if (!toggle || this.audio.syncing$.value) {
-            api.transport.reply(detail, {});
-            return;
-          }
+        .pipe(
+          mergeMap(async ({ detail }) => {
+            const toggle = this.audio.toggle$.value;
+            if (!toggle || this.audio.syncing$.value) {
+              api.transport.reply(detail, {});
+              return;
+            }
 
-          const wasEnabled = this.audio.enabled$.value;
-          toggle();
-          const settled = await firstValueFrom(
-            this.audio.syncing$.pipe(
-              filter((syncing) => !syncing),
-              this.scope.bind(),
-            ),
-            { defaultValue: undefined },
-          );
-          if (settled === undefined) return;
-          const audio_enabled = this.audio.enabled$.value;
-          api.transport.reply(
-            detail,
-            audio_enabled === wasEnabled ? {} : { audio_enabled },
-          );
-        });
+            const wasEnabled = this.audio.enabled$.value;
+            toggle();
+            const settled = await firstValueFrom(
+              this.audio.syncing$.pipe(
+                filter((syncing) => !syncing),
+                this.scope.bind(),
+              ),
+              { defaultValue: undefined },
+            );
+            if (settled === undefined) return;
+            const audio_enabled = this.audio.enabled$.value;
+            api.transport.reply(
+              detail,
+              audio_enabled === wasEnabled ? {} : { audio_enabled },
+            );
+          }),
+          this.scope.bind(),
+        )
+        .subscribe();
     }
   }
 }
