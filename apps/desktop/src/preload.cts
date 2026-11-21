@@ -34,6 +34,7 @@ const CHANNELS = [
     "homeserverUrl",
     "serverSupportedVersions",
     "showToast",
+    "toggleMicrophone",
 ];
 
 contextBridge.exposeInMainWorld("electron", {

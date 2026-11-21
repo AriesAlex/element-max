@@ -55,6 +55,7 @@ type ElectronChannel =
     | "userDownloadCompleted"
     | "userDownloadAction"
     | "openDesktopCapturerSourcePicker"
+    | "toggleMicrophone"
     | "userAccessToken"
     | "homeserverUrl"
     | "serverSupportedVersions"

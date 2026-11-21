@@ -12,6 +12,7 @@ import {
   BehaviorSubject,
   combineLatest,
   distinctUntilChanged,
+  filter,
   firstValueFrom,
   fromEvent,
   map,
@@ -218,6 +219,7 @@ export class MuteStates {
     },
   ) {
     if (widget !== null) {
+      const { api, lazyActions } = widget;
       // Sync our mute states with the hosting client
       const widgetApiState$ = combineLatest(
         [this.audio.enabled$, this.video.enabled$],
@@ -267,6 +269,35 @@ export class MuteStates {
             setVideoEnabled(newState.video_enabled);
           }
           widget!.api.transport.reply(ev.detail, newState);
+        });
+
+      fromEvent<CustomEvent<IWidgetApiRequest>>(
+        lazyActions,
+        ElementWidgetActions.ToggleMicrophone,
+      )
+        .pipe(this.scope.bind())
+        .subscribe(async ({ detail }) => {
+          const toggle = this.audio.toggle$.value;
+          if (!toggle || this.audio.syncing$.value) {
+            api.transport.reply(detail, {});
+            return;
+          }
+
+          const wasEnabled = this.audio.enabled$.value;
+          toggle();
+          const settled = await firstValueFrom(
+            this.audio.syncing$.pipe(
+              filter((syncing) => !syncing),
+              this.scope.bind(),
+            ),
+            { defaultValue: undefined },
+          );
+          if (settled === undefined) return;
+          const audio_enabled = this.audio.enabled$.value;
+          api.transport.reply(
+            detail,
+            audio_enabled === wasEnabled ? {} : { audio_enabled },
+          );
         });
     }
   }

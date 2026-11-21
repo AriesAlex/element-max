@@ -71,6 +71,7 @@ interface StoreData {
     locale?: string | string[];
     disableHardwareAcceleration: boolean;
     enableContentProtection: boolean;
+    microphoneShortcut: string;
     safeStorage?: Record<string, string>;
     /** the safeStorage backend used for the safeStorage data as written */
     safeStorageBackend?: SafeStorageBackend;
@@ -210,6 +211,10 @@ class Store extends ElectronStore<StoreData> {
                 enableContentProtection: {
                     type: "boolean",
                     default: false,
+                },
+                microphoneShortcut: {
+                    type: "string",
+                    default: "ScrollLock",
                 },
                 safeStorage: {
                     type: "object",

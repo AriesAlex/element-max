@@ -45,6 +45,8 @@ import { IPCManager } from "./IPCManager";
 import { _t } from "../../languageHandler";
 import { BadgeOverlayRenderer } from "../../favicon";
 import GenericToast from "../../components/views/toasts/GenericToast.tsx";
+import { CallStore } from "../../stores/CallStore";
+import { ElementCall } from "../../models/Call";
 
 interface SquirrelUpdate {
     releaseNotes: string;
@@ -148,6 +150,20 @@ export default class ElectronPlatform extends BasePlatform {
 
         this.electron.on("preferences", () => {
             dis.fire(Action.ViewUserSettings);
+        });
+
+        this.electron.on("toggleMicrophone", async () => {
+            const call = [...CallStore.instance.connectedCalls].reverse().find((call) => call instanceof ElementCall);
+            if (!call) return;
+            try {
+                const enabled = await call.toggleMicrophone();
+                if (enabled !== undefined) {
+                    const sound = enabled ? "microphone-unmuted" : "microphone-muted";
+                    await new Audio(`./media/${sound}.ogg`).play();
+                }
+            } catch (error) {
+                logger.warn("Global microphone shortcut failed", error);
+            }
         });
 
         this.electron.on("userDownloadCompleted", (ev, { id, name }) => {

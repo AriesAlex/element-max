@@ -905,6 +905,12 @@ export class ElementCall extends Call {
         return widgetApi;
     }
 
+    public async toggleMicrophone(): Promise<boolean | undefined> {
+        if (!this.connected) return;
+        const { audio_enabled } = await this.widgetApi!.transport.send(ElementWidgetActions.ToggleMicrophone, {});
+        return typeof audio_enabled === "boolean" ? audio_enabled : undefined;
+    }
+
     protected async performDisconnection(): Promise<void> {
         const response = waitForEvent(
             this.widgetApi!,

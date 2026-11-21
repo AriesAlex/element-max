@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { ipcMain } from "electron";
+import { app, globalShortcut, ipcMain } from "electron";
 
 import * as tray from "./tray.js";
 import Store from "./store.js";
@@ -17,7 +17,45 @@ interface Setting {
     supported?(): boolean; // if undefined, the setting is always supported
 }
 
+function registerMicrophoneShortcut(accelerator: string): boolean {
+    return globalShortcut.register(accelerator, () => {
+        global.mainWindow?.webContents.send("toggleMicrophone");
+    });
+}
+
+if (process.platform === "win32") {
+    app.on("ready", () => {
+        const accelerator = Store.instance!.get("microphoneShortcut");
+        if (!registerMicrophoneShortcut(accelerator)) {
+            console.warn(`Could not register microphone shortcut: ${accelerator}`);
+        }
+    });
+    app.on("will-quit", () => globalShortcut.unregisterAll());
+}
+
 const Settings: Record<string, Setting> = {
+    "Electron.microphoneShortcut": {
+        supported: () => process.platform === "win32",
+        async read() {
+            const accelerator = Store.instance!.get("microphoneShortcut");
+            return { accelerator, registered: globalShortcut.isRegistered(accelerator) };
+        },
+        async write(accelerator: string): Promise<void> {
+            const store = Store.instance!;
+            const previous = store.get("microphoneShortcut");
+            if (accelerator === previous && globalShortcut.isRegistered(previous)) return;
+            if (!registerMicrophoneShortcut(accelerator)) {
+                throw new Error("Could not register microphone shortcut");
+            }
+            try {
+                store.set("microphoneShortcut", accelerator);
+            } catch (error) {
+                globalShortcut.unregister(accelerator);
+                throw error;
+            }
+            if (previous !== accelerator) globalShortcut.unregister(previous);
+        },
+    },
     "Electron.autoLaunch": {
         async read(): Promise<AutoLaunchState> {
             return AutoLaunch.instance.getState();

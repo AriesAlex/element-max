@@ -28,6 +28,7 @@ import MatrixClientContext from "../../../../../contexts/MatrixClientContext";
 import SdkConfig from "../../../../../SdkConfig";
 import ThemeWatcher from "../../../../../settings/watchers/ThemeWatcher";
 import { FontWatcher } from "../../../../../settings/watchers/FontWatcher";
+import { GlobalMicrophoneShortcut } from "./GlobalMicrophoneShortcut";
 
 interface IState {
     mediaDevices: IMediaDevices | null;
@@ -283,6 +284,7 @@ export default class VoiceUserSettingsTab extends React.Component<EmptyObject, I
                         {_t("settings|voip|voice_input_description")}
                         {requestButton}
                         {microphoneDropdown}
+                        {elementCallEnabled && <GlobalMicrophoneShortcut />}
                     </SettingsSection>
                     {allowLegacyCalls && (
                         <SettingsSection heading={_t("common|legacy_voice_and_video_settings")}>
