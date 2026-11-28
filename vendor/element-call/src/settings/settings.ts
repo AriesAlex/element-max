@@ -17,26 +17,24 @@ export class Setting<T> {
   public constructor(
     key: string,
     public readonly defaultValue: T,
+    { syncAcrossDocuments = false }: { syncAcrossDocuments?: boolean } = {},
   ) {
     this.key = `matrix-setting-${key}`;
 
-    const storedValue = localStorage.getItem(this.key);
-    let initialValue = defaultValue;
-    if (storedValue !== null) {
-      try {
-        initialValue = JSON.parse(storedValue);
-      } catch (e) {
-        logger.warn(
-          `Invalid value stored for setting ${key}: ${storedValue}.`,
-          e,
-        );
-      }
-    }
-
-    this._value$ = new BehaviorSubject(initialValue);
+    this._value$ = new BehaviorSubject(this.readStoredValue());
     this.value$ = this._value$;
     this._lastUpdateReason$ = new BehaviorSubject<string | null>(null);
     this.lastUpdateReason$ = this._lastUpdateReason$;
+
+    if (syncAcrossDocuments) {
+      window.addEventListener("storage", (event) => {
+        if (event.storageArea !== localStorage) return;
+        if (event.key === this.key || event.key === null) {
+          this._value$.next(this.readStoredValue());
+          this._lastUpdateReason$.next(null);
+        }
+      });
+    }
   }
 
   private readonly key: string;
@@ -45,6 +43,18 @@ export class Setting<T> {
   private readonly _lastUpdateReason$: BehaviorSubject<string | null>;
   public readonly value$: Behavior<T>;
   public readonly lastUpdateReason$: Behavior<string | null>;
+
+  private readStoredValue(): T {
+    const storedValue = localStorage.getItem(this.key);
+    if (storedValue !== null) {
+      try {
+        return JSON.parse(storedValue);
+      } catch (error) {
+        logger.warn(`Invalid value stored for setting ${this.key}.`, error);
+      }
+    }
+    return this.defaultValue;
+  }
 
   public readonly setValue = (value: T, reason?: string): void => {
     this._value$.next(value);

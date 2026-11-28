@@ -48,6 +48,7 @@ export const microphoneConfiguration = new Setting<MicrophoneConfiguration>(
       getUrlParams().echoCancellation ??
       defaultMicrophoneConfiguration.echoCancellation,
   },
+  { syncAcrossDocuments: true },
 );
 
 export function getMicrophoneCaptureOptions(
