@@ -92,21 +92,17 @@ class AsyncMicrophoneWorklet extends AudioWorkletProcessor {
         this.output = undefined;
         const frame = this.input;
         const next = this.free.pop();
-        if (!next) {
-          this.fail("Microphone inference exhausted its audio buffer");
-          return false;
+        // Skip this hop if the worker is backed up. Keep the capture alive so
+        // it can recover as soon as the worker returns buffers.
+        if (next) {
+          this.input = next;
+          this.worker.postMessage({ index: this.index, frame }, [frame.buffer]);
         }
-        this.input = next;
-        this.worker.postMessage({ index: this.index++, frame }, [frame.buffer]);
+        this.index++;
         this.position = 0;
       }
     }
     return true;
-  }
-
-  private fail(error: string): void {
-    this.port.postMessage({ type: "error", error });
-    this.destroy();
   }
 
   private destroy(): void {

@@ -100,7 +100,14 @@ export const LobbyView: FC<Props> = ({
   // This function incorrectly assumes that there is a camera and microphone, which is not always the case.
   // TODO: Make sure that this module is resilient when it comes to camera/microphone availability!
   // Next to the keyboard shortcuts, this is also responsible for catching escape key presses and forwarding the to mobile -> pip.
-  useCallViewKeyboardShortcuts(toggleAudio, toggleVideo, null, null, null);
+  useCallViewKeyboardShortcuts(
+    toggleAudio,
+    toggleVideo,
+    audioEnabled,
+    null,
+    null,
+    null,
+  );
 
   const openSettings = useCallback(
     () => setSettingsModalOpen(true),

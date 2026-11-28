@@ -21,8 +21,8 @@
 - `apps/desktop/element.max` — единственный build/runtime variant Element Max. В нём отдельные app ID,
   protocol, product name и собственный update feed, поэтому официальный Element не перезаписывает форк,
   а Element Max использует отдельный профиль и обновляется только из `AriesAlex/element-max`.
-- `apps/desktop/src/displayMediaCallback.ts` — единственный владелец правила добавления Windows
-  `audio: "loopback"`; Electron main process только применяет его к фактическому display-media request.
+- `apps/desktop/src/displayMediaCallback.ts` — единственный владелец выбора Windows loopback;
+  Electron main process только применяет его к фактическому display-media request.
 - `UPDATING.md` — источник истины по базовым upstream-тегам и процедуре обновления.
 
 Element Call сначала собирается из `vendor/element-call`, затем `apps/web` получает его через локальную

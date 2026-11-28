@@ -60,6 +60,7 @@ const KeyToReactionMap: Record<string, ReactionOption> = Object.fromEntries(
  * The following shortcuts are auspported (optional):
  * @param toggleAudio - triggered on (m)
  * @param toggleVideo - triggered on (v)
+ * @param audioEnabled - whether the microphone is already enabled
  * @param setAudioEnabled - push to talk behavior controlled via (space)
  * @param sendReaction - triggered on (1,2,3,...)
  * @param toggleHandRaised - triggered on (h)
@@ -71,11 +72,17 @@ const KeyToReactionMap: Record<string, ReactionOption> = Object.fromEntries(
 export function useCallViewKeyboardShortcuts(
   toggleAudio: (() => void) | null,
   toggleVideo: (() => void) | null,
+  audioEnabled: boolean,
   setAudioEnabled: ((enabled: boolean) => void) | null,
   sendReaction: ((reaction: ReactionOption) => void) | null,
   toggleHandRaised: (() => void) | null,
 ): void {
   const spacebarHeld = useRef(false);
+  const endPushToTalk = useCallback(() => {
+    if (!spacebarHeld.current) return;
+    spacebarHeld.current = false;
+    setAudioEnabled?.(false);
+  }, [setAudioEnabled]);
 
   // These event handlers are set on the window because we want users to be able
   // to trigger them without going to the trouble of focusing something
@@ -92,15 +99,20 @@ export function useCallViewKeyboardShortcuts(
 
         if (event.key === "m") {
           event.preventDefault();
-          toggleAudio?.();
+          if (!event.repeat) toggleAudio?.();
         } else if (event.key === "v") {
           event.preventDefault();
           toggleVideo?.();
         } else if (event.key === " " && mayReceiveSpaceKeyEvents()) {
           event.preventDefault();
-          if (!spacebarHeld.current) {
+          if (
+            setAudioEnabled &&
+            !audioEnabled &&
+            !spacebarHeld.current &&
+            !event.repeat
+          ) {
             spacebarHeld.current = true;
-            setAudioEnabled?.(true);
+            setAudioEnabled(true);
           }
         } else if (event.key === "h") {
           event.preventDefault();
@@ -116,6 +128,7 @@ export function useCallViewKeyboardShortcuts(
       [
         toggleVideo,
         toggleAudio,
+        audioEnabled,
         setAudioEnabled,
         sendReaction,
         toggleHandRaised,
@@ -132,24 +145,11 @@ export function useCallViewKeyboardShortcuts(
     "keyup",
     useCallback(
       (event: KeyboardEvent) => {
-        if (!mayReceiveKeyEvents() || !mayReceiveSpaceKeyEvents()) return;
-        if (event.key === " ") {
-          spacebarHeld.current = false;
-          setAudioEnabled?.(false);
-        }
+        if (event.key === " ") endPushToTalk();
       },
-      [setAudioEnabled],
+      [endPushToTalk],
     ),
   );
 
-  useEventTarget(
-    window,
-    "blur",
-    useCallback(() => {
-      if (spacebarHeld.current) {
-        spacebarHeld.current = false;
-        setAudioEnabled?.(true);
-      }
-    }, [setAudioEnabled, spacebarHeld]),
-  );
+  useEventTarget(window, "blur", endPushToTalk);
 }

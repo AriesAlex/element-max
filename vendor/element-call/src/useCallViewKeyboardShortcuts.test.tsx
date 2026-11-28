@@ -42,6 +42,7 @@ const TestComponent: FC<TestComponentProps> = ({
   useCallViewKeyboardShortcuts(
     () => {},
     () => {},
+    false,
     setAudioEnabled,
     sendReaction,
     toggleHandRaised,

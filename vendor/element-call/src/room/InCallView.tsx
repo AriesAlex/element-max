@@ -242,11 +242,13 @@ export const InCallView: FC<InCallViewProps> = ({
   const muteAllAudio = useBehavior(muteAllAudio$);
   const toggleAudio = useBehavior(muteStates.audio.toggle$);
   const toggleVideo = useBehavior(muteStates.video.toggle$);
+  const audioEnabled = useBehavior(muteStates.audio.enabled$);
   const setAudioEnabled = useBehavior(muteStates.audio.setEnabled$);
 
   useCallViewKeyboardShortcuts(
     toggleAudio,
     toggleVideo,
+    audioEnabled,
     setAudioEnabled,
     (reaction) => void sendReaction(reaction),
     () => void toggleRaisedHand(),

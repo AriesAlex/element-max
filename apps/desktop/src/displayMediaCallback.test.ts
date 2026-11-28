@@ -13,10 +13,10 @@ import { withWindowsSystemAudio } from "./displayMediaCallback.js";
 const videoOnlyStreams = { video: { id: "screen:0:0", name: "Screen 1" } } as Streams;
 
 describe("withWindowsSystemAudio", () => {
-    it("adds loopback audio to an audio-enabled Windows request", () => {
-        expect(withWindowsSystemAudio(videoOnlyStreams, true, "win32")).toStrictEqual({
+    it("excludes Element audio from Windows 10 22H2 loopback", () => {
+        expect(withWindowsSystemAudio(videoOnlyStreams, true, "win32", 19045)).toStrictEqual({
             ...videoOnlyStreams,
-            audio: "loopback",
+            audio: "loopbackWithoutChrome",
         });
     });
 
