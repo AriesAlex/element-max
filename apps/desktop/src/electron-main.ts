@@ -29,7 +29,7 @@ import { URL, fileURLToPath } from "node:url";
 
 import "./ipc.js";
 import "./seshat.js";
-import "./settings.js";
+import { setupMicrophoneShortcut } from "./settings.js";
 import "./badge.js";
 import * as tray from "./tray.js";
 import Store from "./store.js";
@@ -274,6 +274,7 @@ app.on("ready", async () => {
         },
     });
 
+    await setupMicrophoneShortcut(global.mainWindow);
     global.mainWindow.setContentProtection(store.get("enableContentProtection"));
 
     try {

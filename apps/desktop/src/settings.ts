@@ -5,11 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { app, globalShortcut, ipcMain } from "electron";
+import { type BrowserWindow, ipcMain } from "electron";
 
 import * as tray from "./tray.js";
 import Store from "./store.js";
 import { AutoLaunch, type AutoLaunchState } from "./auto-launch.js";
+import type { MicrophoneShortcut } from "./microphoneShortcut.js";
 
 interface Setting {
     read(): Promise<any>;
@@ -17,20 +18,17 @@ interface Setting {
     supported?(): boolean; // if undefined, the setting is always supported
 }
 
-function registerMicrophoneShortcut(accelerator: string): boolean {
-    return globalShortcut.register(accelerator, () => {
-        global.mainWindow?.webContents.send("toggleMicrophone");
-    });
-}
+let microphoneShortcut: MicrophoneShortcut | undefined;
 
-if (process.platform === "win32") {
-    app.on("ready", () => {
+export async function setupMicrophoneShortcut(window: BrowserWindow): Promise<void> {
+    if (process.platform !== "win32") return;
+    try {
+        const { MicrophoneShortcut } = await import("./microphoneShortcut.js");
         const accelerator = Store.instance!.get("microphoneShortcut");
-        if (!registerMicrophoneShortcut(accelerator)) {
-            console.warn(`Could not register microphone shortcut: ${accelerator}`);
-        }
-    });
-    app.on("will-quit", () => globalShortcut.unregisterAll());
+        microphoneShortcut = new MicrophoneShortcut(window, accelerator);
+    } catch (error) {
+        console.warn("Could not start the global microphone shortcut", error);
+    }
 }
 
 const Settings: Record<string, Setting> = {
@@ -38,22 +36,15 @@ const Settings: Record<string, Setting> = {
         supported: () => process.platform === "win32",
         async read() {
             const accelerator = Store.instance!.get("microphoneShortcut");
-            return { accelerator, registered: globalShortcut.isRegistered(accelerator) };
+            return { accelerator, registered: microphoneShortcut?.binding.accelerator === accelerator };
         },
         async write(accelerator: string): Promise<void> {
-            const store = Store.instance!;
-            const previous = store.get("microphoneShortcut");
-            if (accelerator === previous && globalShortcut.isRegistered(previous)) return;
-            if (!registerMicrophoneShortcut(accelerator)) {
-                throw new Error("Could not register microphone shortcut");
-            }
-            try {
-                store.set("microphoneShortcut", accelerator);
-            } catch (error) {
-                globalShortcut.unregister(accelerator);
-                throw error;
-            }
-            if (previous !== accelerator) globalShortcut.unregister(previous);
+            if (!microphoneShortcut) throw new Error("Global microphone shortcut is unavailable");
+            if (accelerator === microphoneShortcut.binding.accelerator) return;
+            const { parseMicrophoneShortcut } = await import("./microphoneShortcut.js");
+            const binding = parseMicrophoneShortcut(accelerator);
+            Store.instance!.set("microphoneShortcut", accelerator);
+            microphoneShortcut.binding = binding;
         },
     },
     "Electron.autoLaunch": {

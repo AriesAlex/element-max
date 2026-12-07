@@ -69,6 +69,8 @@ packageExtensions:
             vite: "^8.0.0"
 
 allowBuilds:
+    # Koffi ships a prebuilt Windows binary.
+    koffi: false
     # Needed to make the git dependency in layered.sh happy
     matrix-js-sdk: true
     "matrix-js-sdk@git+https://github.com/matrix-org/matrix-js-sdk.git": true

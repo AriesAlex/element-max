@@ -3006,7 +3006,7 @@
             "enable_legacy_calls_description": "Applies to Jitsi and 1:1 WebRTC calls",
             "microphone_shortcut": "Global microphone shortcut",
             "microphone_shortcut_description": "Click the field and press Scroll Lock, a function key, or Ctrl or Alt with a letter or number. This switches your call microphone even when Element Max is in the background.",
-            "microphone_shortcut_unavailable": "That shortcut is unavailable. Try another combination.",
+            "microphone_shortcut_unavailable": "Could not enable the global microphone shortcut.",
             "mirror_local_feed": "Mirror local video feed",
             "missing_permissions_prompt": "To participate in calls, give %(brand)s permission to access your audio and video device.",
             "noise_suppression": "Noise suppression",
